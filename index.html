@@ -6,7 +6,7 @@
 <title>Lead balance and secondary lead smelters, low- and middle-income countries</title>
 <meta name="description" content="Map of secondary lead smelters in low- and middle-income countries, with lead balances built from trade data, and a link to model a smelter's plume in ULAB Plume.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=e2a2a2b96b">
+<link rel="stylesheet" href="styles.css?v=9b39d8e381">
 </head>
 <body>
 <p class="site-msg" id="site-load-error" hidden>The data did not load. Reload the page; if it keeps happening, the site may be updating.</p>
@@ -476,7 +476,7 @@
       <p>Nigeria, DR Congo and Ethiopia use Ghana's method: they make no batteries at home (assumed), so the lead in their own used batteries is the lead in the new batteries they imported two to four years earlier, net of exports, and smelter output is refined lead exports. Their panels set all the lead coming in (own used batteries and imports) against all the lead going out (smelter feed and exports of used batteries and scrap). In all five balances, spent-battery trade is the country's own report plus shipments that only its partners recorded, from UNCTAD's partner data; Ethiopia's exports use UNCTAD's estimate in place of a reported weight that is implausible for its value.</p>
       <p>Smelters are graded by the catalogue: A (field-confirmed) and B (active on two or more signals) count as confirmed; C is probably active; D is listed or stale; P is planned; X is closed or raided. Lead capacity is the catalogue's lead output figure for a plant or, where it gives only battery capacity, that capacity × 0.6; reported output is shown where a company has published it or, in India, where a plant stated it in a lead-scrap import application to the environment ministry's expert committee (MoEFCC).</p>
       <p>Trade-flow lines take each partner flow from the chosen country's own report where it gave a weight, and otherwise from the partner's report (dashed), using UNCTAD's partner data for spent lead-acid batteries (HS 8549.11) and new lead-acid batteries (HS 8507.10, 8507.20). Refined lead and scrap are not yet drawn by partner.</p>
-      <p>For the 11 countries without a balance, secondary lead production is USGS's figure for 2022, and trade is each country's latest reported year (2024, or 2023 where 2024 is missing), from UN Comtrade and UNCTAD's battery trade monitor; partners' reports fill in where a country did not report.</p>
+      <p>For the 11 countries without a balance, secondary lead production is USGS's figure for 2022 (for the Philippines, its newer country figure for 2020–2024), and trade is each country's latest reported year (2024, or 2023 where 2024 is missing), from UN Comtrade and UNCTAD's battery trade monitor; partners' reports fill in where a country did not report.</p>
       <h3>Parameters and country figures</h3>
       <div class="lm-table-wrap"><table class="lm-table" id="parameters" data-source="inputs" data-row-key="id">
         <thead><tr><th data-field="label">Input</th><th data-field="scope">Applies to</th><th class="num" data-field="low">Low</th><th class="num" data-field="central">Central</th><th class="num" data-field="high">High</th><th data-field="unit">Unit</th><th data-field="basis">Basis and source</th></tr></thead>
@@ -494,6 +494,7 @@
         <li><a href="https://mingo.gov.hr/UserDocsImages/UPRAVA-ZA-PROCJENU-UTJECAJA-NA-OKOLIS-ODRZIVO-GOSPODARENJE-OTPADOM/Sektor%20za%20odr%C5%BEivo%20gospodarenje%20otpadom/UNEP-CHW-WAST-GUID-WasteLeadAcidBatteries.English.pdf" target="_blank" rel="noopener">Basel Convention technical guidelines on waste lead-acid batteries, 2003</a>: battery composition and service life.</li>
         <li><a href="https://tnpcb.gov.in/pdf_2024/EPR_Certificate_generation.pdf" target="_blank" rel="noopener">Mechanism for generation of EPR certificates (TNPCB copy)</a>: lead content and conversion factor in India's EPR scheme.</li>
         <li><a href="https://www.indexmundi.com/en/commodities/minerals/lead/lead_t14.html" target="_blank" rel="noopener">USGS Minerals Yearbook 2022, lead, table 14 (reproduced by IndexMundi)</a>: refinery production of secondary lead by country, 2018–2022.</li>
+        <li><a href="https://www.usgs.gov/centers/national-minerals-information-center/philippines" target="_blank" rel="noopener">USGS, The Philippines</a>: production table, 2020–2024, including secondary lead.</li>
         <li>Secondary lead smelter catalogue (Pure Earth, not public): smelter locations, status, capacity and each plant's own sources.</li>
         <li>Brian Wilson, lead-acid battery and used-battery inventory and trade analyses: Indonesia (prepared by the ILA for Pure Earth, Mar 2021), Bangladesh (ILA for UNEP, Mar 2020) and Argentina (Nov 2021); Indonesia's used batteries and formal capacity, and the notes for Bangladesh and Argentina. Copies on file with Pure Earth.</li>
         <li><a href="https://en.bonikbarta.com/bangladesh/Lhv57slcn0748lpc/" target="_blank" rel="noopener">Bonik Barta, 14 Aug 2026</a> and <a href="https://today.thefinancialexpress.com.bd/print/tougher-policy-soon-to-regulate-battery-run-rickshaws-1754677365" target="_blank" rel="noopener">The Financial Express, 9 Aug 2025</a>: battery-run rickshaws and easy-bikes in Bangladesh (BPDB, CPD and BRTA estimates).</li>
@@ -503,10 +504,10 @@
   </section>
 </div>
 <p class="site-foot">From Pure Earth. Smelters from Pure Earth's secondary lead smelter catalogue as of 17 Nov 2026; trade from UN Comtrade and UNCTAD's Global Battery Trade Monitor. Each figure's sources are in the panels and under "How the balance works, and its sources". "Predict plume" opens <a href="https://ulabplume.org/" target="_blank" rel="noopener">ULAB Plume</a>, Pure Earth's screening tool for lead dispersion from battery recycling plants.</p>
-<script src="config.js?v=e2a2a2b96b"></script>
+<script src="config.js?v=9b39d8e381"></script>
 <script src="vendor/d3.min.js?v=7.9.2"></script>
-<script src="dash.js?v=e2a2a2b96b"></script>
-<script src="calcs.js?v=e2a2a2b96b"></script>
-<script src="app.js?v=e2a2a2b96b"></script>
+<script src="dash.js?v=9b39d8e381"></script>
+<script src="calcs.js?v=9b39d8e381"></script>
+<script src="app.js?v=9b39d8e381"></script>
 </body>
 </html>
