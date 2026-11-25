@@ -3,24 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lead balance and secondary lead smelters, low- and middle-income countries</title>
-<meta name="description" content="Map of secondary lead smelters in low- and middle-income countries, with lead balances built from trade data, and a link to model a smelter's plume in ULAB Plume.">
+<title>Secondary lead smelters, lead balances and coal power plants</title>
+<meta name="description" content="Map of secondary lead smelters in low- and middle-income countries, with lead balances built from trade data and a link to model a smelter's plume in ULAB Plume, and of the world's coal power plants with the coal they burn.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=9b39d8e381">
+<link rel="stylesheet" href="styles.css?v=d1076813f9">
 </head>
 <body>
 <p class="site-msg" id="site-load-error" hidden>The data did not load. Reload the page; if it keeps happening, the site may be updating.</p>
 <noscript><p class="site-msg">This map needs JavaScript.</p></noscript>
 <div class="lm">
   <header id="summary">
-    <h1 class="lm-title">Lead balance and secondary smelters</h1>
-    <p class="lm-sub">Unaccounted lead is the lead in used batteries and scrap that industrial or registered smelters did not take in; here it is assumed to be recycled informally or by unregistered plants. Trade from UN Comtrade (2019–2024); smelters from the smelter catalogue as of 17 Nov 2026. Balances are built for Ghana, India, Nigeria, DR Congo and Ethiopia, with a provisional one for Indonesia; the catalogue's other 11 countries show their smelters, production and trade.</p>
+    <h1 class="lm-title"><span data-show="both">Secondary lead smelters and coal power plants</span><span data-show="smelters-only">Lead balance and secondary smelters</span><span data-show="coal-only">Coal power plants</span></h1>
+    <p class="lm-sub" data-show="lead">Unaccounted lead is the lead in used batteries and scrap that industrial or registered smelters did not take in; here it is assumed to be recycled informally or by unregistered plants. Trade from UN Comtrade (2019–2024); smelters from the smelter catalogue as of 17 Nov 2026. Balances are built for Ghana, India, Nigeria, DR Congo and Ethiopia, with a provisional one for Indonesia; the catalogue's other 11 countries show their smelters, production and trade.</p>
+    <p class="lm-sub" data-show="coal">Coal power plants of 30 MW or more from Global Energy Monitor's Global Coal Plant Tracker, July 2026 release: <span data-draw="v" data-source="coalcountries" data-field="plants_op" data-where="iso3=WLD" data-fmt="t">—</span> operating plants in <span data-draw="v" data-source="coalcountries" data-field="countries_op" data-where="iso3=WLD">—</span> countries, with plants under construction, planned, mothballed and retired. The coal each operating plant burns is Pure Earth's estimate.</p>
   </header>
 
-  <div class="lm-layout">
+  <div class="lm-tabs" role="tablist" aria-label="What the map shows">
+    <button type="button" role="tab" id="tab-both" data-view="both" aria-selected="true" aria-controls="lm-main">Smelters and coal plants</button>
+    <button type="button" role="tab" id="tab-smelters" data-view="smelters" aria-selected="false" aria-controls="lm-main" tabindex="-1">Smelters only</button>
+    <button type="button" role="tab" id="tab-coal" data-view="coal" aria-selected="false" aria-controls="lm-main" tabindex="-1">Coal plants only</button>
+  </div>
+
+  <div class="lm-layout" id="lm-main" role="tabpanel" aria-labelledby="tab-both">
     <section class="lm-card lm-mapcard" id="map">
       <div class="lm-toolbar">
-        <div class="lm-seg" role="group" aria-label="What the map shows">
+        <div class="lm-seg" role="group" aria-label="What the lead layer shows" data-show="lead">
           <button type="button" data-layer="share" aria-pressed="true">Share unaccounted</button>
           <button type="button" data-layer="trade" aria-pressed="false">Lead in and out</button>
         </div>
@@ -52,7 +59,7 @@
           </div>
         </div>
       </div>
-      <div class="lm-flowbar" id="map-flowbar" data-layerkey="trade" hidden>
+      <div class="lm-flowbar" id="map-flowbar" data-layerkey="trade" data-show="lead" hidden>
         <span>Click a catalogue country for its partners:</span>
         <div class="lm-seg" role="group" aria-label="Which product's flows to draw">
           <button type="button" data-flowprod="spent" aria-pressed="true">Spent lead-acid batteries</button>
@@ -63,8 +70,17 @@
           <button type="button" data-flowyear="2024" aria-pressed="true">2024</button>
         </div>
       </div>
-      <div class="lm-map" id="map-canvas" data-draw="map" data-source="world balance leadtrade smelters flows"></div>
-      <div class="lm-filters" id="map-filters" role="group" aria-label="Smelters shown on the map">
+      <div class="lm-map" id="map-canvas" data-draw="map" data-source="world balance leadtrade smelters flows coal coalcountries"></div>
+      <div class="lm-filters" id="map-coal-filters" role="group" aria-label="Coal plants shown on the map" data-show="coal">
+        <span>Coal plants on the map:</span>
+        <div class="lm-seg" role="group" aria-label="Which coal plants the map shows">
+          <button type="button" data-coallist="op" aria-pressed="true">Operating</button>
+          <button type="button" data-coallist="pipe" aria-pressed="false">Under construction and planned</button>
+          <button type="button" data-coallist="closed" aria-pressed="false">Mothballed and retired</button>
+          <button type="button" data-coallist="all" aria-pressed="false">All</button>
+        </div>
+      </div>
+      <div class="lm-filters" id="map-filters" role="group" aria-label="Smelters shown on the map" data-show="lead">
         <span>Smelters on the map:</span>
         <div class="lm-seg" role="group" aria-label="Which smelters the map shows">
           <button type="button" data-maplist="confirmed" aria-pressed="false">Confirmed</button>
@@ -73,7 +89,21 @@
           <button type="button" data-maplist="all" aria-pressed="false">All</button>
         </div>
       </div>
-      <div class="lm-legend" id="map-legend">
+      <div class="lm-legend" id="map-legend-coal" data-show="coal">
+        <span class="lm-li lm-lh">Coal plants</span>
+        <span class="lm-li" data-coalkey="op all"><span class="lm-sw" data-draw="sw" data-kind="coal-op"></span>Operating</span>
+        <span class="lm-li" data-coalkey="pipe all"><span class="lm-sw" data-draw="sw" data-kind="coal-con"></span>Under construction</span>
+        <span class="lm-li" data-coalkey="pipe all"><span class="lm-sw" data-draw="sw" data-kind="coal-plan"></span>Planned (announced, pre-permit or permitted)</span>
+        <span class="lm-li" data-coalkey="closed all"><span class="lm-sw" data-draw="sw" data-kind="coal-mth"></span>Mothballed</span>
+        <span class="lm-li" data-coalkey="closed all"><span class="lm-sw" data-draw="sw" data-kind="coal-ret"></span>Retired</span>
+        <span class="lm-li"><span class="lm-sw" data-draw="sw" data-kind="mw500"></span>500</span>
+        <span class="lm-li"><span class="lm-sw" data-draw="sw" data-kind="mw2000"></span>2,000</span>
+        <span class="lm-li"><span class="lm-sw" data-draw="sw" data-kind="mw5000"></span>5,000 MW; circle area by capacity</span>
+        <span class="lm-li" data-show="coal-only"><span class="lm-sw" data-draw="sw" data-kind="kcountry"></span>Country with coal plants in the tracker</span>
+      </div>
+      <p class="lm-note lm-credit" id="map-coal-credit" data-show="coal">Coal plants: <a href="https://globalenergymonitor.org/projects/global-coal-plant-tracker/" target="_blank" rel="noopener">Global Energy Monitor, Global Coal Plant Tracker</a>, July 2026 release, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Units grouped into plants, and coal burned estimated, by Pure Earth; Global Energy Monitor has not reviewed or endorsed this map.</p>
+      <div class="lm-legend" id="map-legend" data-show="lead">
+        <span class="lm-li lm-lh" data-show="both">Lead</span>
         <span class="lm-li" data-layerkey="share"><span class="lm-sw" data-draw="sw" data-kind="share"></span>Share of lead unaccounted, 0% to 50% or more</span>
         <span class="lm-li" data-layerkey="share"><span class="lm-sw" data-draw="sw" data-kind="gap"></span>More lead goes out than recorded supply holds</span>
         <span class="lm-li" data-layerkey="trade" hidden><span class="lm-sw" data-draw="sw" data-kind="trade"></span>Lead in (left) and out (right), latest reported year, area by tonnes of lead</span>
@@ -104,13 +134,14 @@
         </div>
         <p class="lm-note">The 10 largest partners each way; the map draws up to 40 of a tonne or more. From UNCTAD's Global Battery Trade Monitor (UN Comtrade; UNCTAD calculations; 2024 provisional).</p>
       </div>
-      <p class="lm-hint">Drag to move; zoom with + and −, a double-click, or Ctrl or ⌘ with the scroll wheel. Click a catalogue country for its figures, or a factory for a smelter's details<span class="lm-wide"> in the panel beside the map</span><span class="lm-narrow"> below the map</span>. All adds listed, stale and planned sites to the others. A number on a factory counts smelters too close together to draw apart: click it to zoom in. Plants without coordinates are listed in the panel but not drawn.</p>
+      <p class="lm-hint">Drag to move; zoom with + and −, a double-click, or Ctrl or ⌘ with the scroll wheel.<span data-show="lead"> Click a catalogue country for its figures, or a factory for a smelter's details<span class="lm-wide"> in the panel beside the map</span><span class="lm-narrow"> below the map</span>. All adds listed, stale and planned sites to the others. A number on a factory counts smelters too close together to draw apart: click it to zoom in. Plants without coordinates are listed in the panel but not drawn.</span><span data-show="coal"> Click a circle for a coal plant's units and estimated coal burned<span data-show="coal-only">, or a grey country for its plants</span>; the circles keep their size as you zoom, so close plants separate.</span></p>
     </section>
 
     <aside class="lm-panel" id="panel">
       <div data-panel="intro" id="panel-intro">
+        <div data-show="lead" id="panel-intro-lead">
         <h2>Choose a country</h2>
-        <p class="lm-note">Click a shaded or hatched country on the map, or choose one here, to see its secondary lead production, its smelters and the lead left unaccounted for. Click a factory on the map for one smelter's details.</p>
+        <p class="lm-note">Click a shaded or hatched country on the map, or choose one here, to see its secondary lead production, its smelters and the lead left unaccounted for. Click a factory on the map for one smelter's details.<span data-show="both"> Click a circle for a coal power plant; coal plants are summarised below the countries.</span></p>
         <div class="lm-picks">
           <button type="button" class="lm-pick" data-pick="GHA">
             <span class="lm-pick-name">Ghana</span>
@@ -164,9 +195,24 @@
           <button type="button" class="lm-btn" data-pick="RUS">Russia</button>
           <button type="button" class="lm-btn" data-pick="ZAF">South Africa</button>
         </div>
+        </div>
+
+        <div data-show="coal" id="panel-intro-coal">
+          <h2 data-show="coal-only">Coal power plants</h2>
+          <h2 class="lm-sec" data-show="both">Coal power plants</h2>
+          <p class="lm-note">Click a circle on the map for one plant, or a country, or choose one here, for its plants. Circles are sized by capacity.</p>
+          <p class="lm-big"><span data-draw="v" data-source="coalcountries" data-field="mw_op" data-where="iso3=WLD" data-fmt="gw">—</span> GW operating</p>
+          <p class="lm-count"><span>Plants <b data-draw="v" data-source="coalcountries" data-field="plants_op" data-where="iso3=WLD" data-fmt="t">—</b></span><span>Units <b data-draw="v" data-source="coalcountries" data-field="units_op" data-where="iso3=WLD" data-fmt="t">—</b></span><span>Countries <b data-draw="v" data-source="coalcountries" data-field="countries_op" data-where="iso3=WLD">—</b></span></p>
+          <p>Coal burned, estimated: <b data-draw="v" data-source="coalcountries" data-field="coal_kt" data-where="iso3=WLD" data-fmt="mt">—</b> million tonnes a year (range <span data-draw="v" data-source="coalcountries" data-field="coal_kt_lo" data-where="iso3=WLD" data-fmt="mt">—</span>–<span data-draw="v" data-source="coalcountries" data-field="coal_kt_hi" data-where="iso3=WLD" data-fmt="mt">—</span>), leaving out <span data-draw="v" data-source="coalcountries" data-field="mw_unconv" data-where="iso3=WLD" data-fmt="gw">—</span> GW of plants burning waste coal.</p>
+          <p>Under construction: <b data-draw="v" data-source="coalcountries" data-field="mw_con" data-where="iso3=WLD" data-fmt="gw">—</b> GW. Planned: <b data-draw="v" data-source="coalcountries" data-field="mw_planned" data-where="iso3=WLD" data-fmt="gw">—</b> GW (announced, pre-permit or permitted).</p>
+          <h3 class="lm-sec">Largest operating fleets</h3>
+          <div class="lm-picks lm-picks2" data-draw="kpicks" data-source="coalcountries" data-n="12"></div>
+          <p class="lm-note">Every country with a coal plant in the tracker is in "Go to a country…" above the map.</p>
+        </div>
       </div>
 
       <div data-panel="country" id="panel-country" hidden>
+        <p class="lm-note lm-coaljump" id="country-coaljump" data-coaljump hidden><span data-draw="kf" data-f="jump">—</span> <a href="#country-coal">Coal power plants ↓</a></p>
         <div data-for="GHA" id="ghana" hidden>
           <div class="lm-ph">
             <div>
@@ -432,6 +478,88 @@
             </div>
           </section>
         </div>
+
+        <div id="country-coal" data-coalblock hidden>
+          <div class="lm-ph" data-coalhead>
+            <div>
+              <h2 id="country-coal-title"><span data-draw="kf" data-f="country">—</span></h2>
+              <p class="lm-note">Coal power plants of 30 MW or more, from Global Energy Monitor's Global Coal Plant Tracker, July 2026.</p>
+            </div>
+            <button type="button" class="lm-btn" data-clear aria-label="Close the country">×</button>
+          </div>
+          <section class="lm-sec" id="country-coal-fleet">
+            <h3>Coal power plants</h3>
+            <div data-kcase="none" hidden>
+              <p class="lm-big">None</p>
+              <p class="lm-note">The tracker lists no coal plant of 30 MW or more in this country.</p>
+            </div>
+            <div data-kcase="some">
+              <div data-kcase="op">
+                <p class="lm-big"><span data-draw="kf" data-f="mw_op" data-fmt="t">—</span> MW operating</p>
+                <p class="lm-count"><span>Plants <b data-draw="kf" data-f="plants_op" data-fmt="t">—</b></span><span>Units <b data-draw="kf" data-f="units_op" data-fmt="t">—</b></span><span>Capacity factor <b data-draw="kf" data-f="cf" data-fmt="pct">—</b></span></p>
+                <p data-kcase="burn">Coal burned, estimated: <b data-draw="kf" data-f="coal_kt" data-fmt="mt">—</b> million tonnes a year (range <span data-draw="kf" data-f="coal_kt_lo" data-fmt="mt">—</span>–<span data-draw="kf" data-f="coal_kt_hi" data-fmt="mt">—</span>).</p>
+                <p class="lm-note" data-draw="kf" data-f="coal_note">—</p>
+              </div>
+              <div data-kcase="noop">
+                <p class="lm-big">None operating</p>
+                <p class="lm-note">The tracker lists coal plants here, but none in operation; the table gives their status.</p>
+              </div>
+              <div class="lm-table-wrap"><table class="lm-table" id="country-coal-status" data-source="coalcountries">
+                <thead><tr><th>Status</th><th class="num">Plants</th><th class="num">MW</th></tr></thead>
+                <tbody data-draw="kst"></tbody>
+              </table></div>
+              <p class="lm-note">A plant counts under each status its units are in. Retired units are those retired since 2000, and cancelled ones those proposed since 2010.</p>
+            </div>
+          </section>
+          <section class="lm-sec" id="country-coal-plants" data-kcase="map">
+            <h3>Plants</h3>
+            <div class="lm-seg" role="group" aria-label="Which coal plants to list">
+              <button type="button" data-coallist="op" aria-pressed="true">Operating</button>
+              <button type="button" data-coallist="pipe" aria-pressed="false">Under construction and planned</button>
+              <button type="button" data-coallist="closed" aria-pressed="false">Mothballed and retired</button>
+              <button type="button" data-coallist="all" aria-pressed="false">All</button>
+            </div>
+            <p class="lm-count"><span>Plants <b data-draw="kf" data-f="list_n" data-fmt="t">—</b></span><span>Capacity <b data-draw="kf" data-f="list_mw" data-fmt="t">—</b> MW</span></p>
+            <div class="lm-table-wrap"><table class="lm-table lm-list" id="country-coal-list" data-source="coal" data-row-key="id">
+              <thead><tr><th data-field="name">Plant</th><th data-field="status">Status</th><th class="num">MW</th><th class="num">Coal burned, est., t/yr</th></tr></thead>
+              <tbody data-draw="klist"></tbody>
+            </table></div>
+            <p class="lm-note">Choose a plant for its units and details. MW is the capacity in the statuses listed; coal burned is estimated for operating units only.</p>
+          </section>
+        </div>
+      </div>
+
+      <div data-panel="coalplant" id="panel-coalplant" hidden>
+        <div class="lm-ph">
+          <button type="button" class="lm-btn" data-back>← Back to the country</button>
+          <button type="button" class="lm-btn" data-clear aria-label="Close">×</button>
+        </div>
+        <h2 id="coal-name" class="lm-sec"><span data-draw="kp" data-f="name">—</span></h2>
+        <p class="lm-note"><span data-draw="kp" data-f="where">—</span></p>
+        <p><span data-draw="kp" data-f="status">—</span></p>
+        <div class="lm-tiles" id="coal-figures">
+          <div class="lm-tile"><p class="lm-tile-l">Operating capacity, MW</p><p class="lm-tile-v" data-draw="kp" data-f="mw_op">—</p></div>
+          <div class="lm-tile"><p class="lm-tile-l">Coal burned, est., t/yr</p><p class="lm-tile-v" data-draw="kp" data-f="coal_kt">—</p></div>
+          <div class="lm-tile"><p class="lm-tile-l">Units operating</p><p class="lm-tile-v" data-draw="kp" data-f="units_op">—</p></div>
+          <div class="lm-tile"><p class="lm-tile-l">Under construction and planned, MW</p><p class="lm-tile-v" data-draw="kp" data-f="mw_pipe">—</p></div>
+        </div>
+        <p class="lm-note" data-draw="kp" data-f="estimate_note">—</p>
+        <dl class="lm-dl" id="coal-details">
+          <div class="lm-kv"><dt>Capacity by status</dt><dd data-draw="kp" data-f="by_status">—</dd></div>
+          <div class="lm-kv"><dt>Started</dt><dd data-draw="kp" data-f="years">—</dd></div>
+          <div class="lm-kv"><dt>Coal type</dt><dd data-draw="kp" data-f="coal">—</dd></div>
+          <div class="lm-kv"><dt>Coal source</dt><dd data-draw="kp" data-f="source">—</dd></div>
+          <div class="lm-kv"><dt>Technology</dt><dd data-draw="kp" data-f="tech">—</dd></div>
+          <div class="lm-kv"><dt>Use</dt><dd data-draw="kp" data-f="use">—</dd></div>
+          <div class="lm-kv"><dt>Map position</dt><dd data-draw="kp" data-f="coords">—</dd></div>
+          <div class="lm-kv"><dt>More</dt><dd data-draw="kp" data-f="wiki">—</dd></div>
+        </dl>
+        <h3 class="lm-sec">Units</h3>
+        <div class="lm-table-wrap"><table class="lm-table" id="coal-units" data-source="coal">
+          <thead><tr><th>Unit</th><th class="num">MW</th><th>Status</th><th class="num">Start</th><th>Coal type, technology</th><th class="num">Coal burned, est., t/yr</th></tr></thead>
+          <tbody data-draw="ku"></tbody>
+        </table></div>
+        <p class="lm-note">From Global Energy Monitor's Global Coal Plant Tracker, July 2026 release (CC BY 4.0). Units are grouped into a plant by GEM's location ID; coal burned is Pure Earth's estimate (see "How the coal plant figures are made" below the map).</p>
       </div>
 
       <div data-panel="smelter" id="panel-smelter" hidden>
@@ -469,7 +597,7 @@
   </div>
 
   <section class="lm-card lm-method" id="method">
-    <details>
+    <details data-show="lead">
       <summary>How the balance works, and its sources</summary>
       <p>For each country and year: lead available for recycling = lead in the country's own used batteries + lead in net imports of spent batteries + lead in net imports of lead scrap. Lead fed to industrial or registered smelters = their lead output ÷ recovery. The share unaccounted is what is left, as a share of the lead available. Where smelters need more lead than recorded sources supply, nothing is left unaccounted and the gap is unrecorded feed. Recycled and primary lead cannot be told apart in trade data, and lead used at home is not traded.</p>
       <p>Indonesia's balance is provisional: the lead in its own used batteries is Brian Wilson's 2021 estimate for Pure Earth, built from vehicles and batteries in use around 2020 and their service lives, and smelter feed is secondary lead output ÷ recovery, with USGS's 2022 estimate in the central case, 2024 refined lead exports as the low case and the formal sector's capacity, run full, as the high case.</p>
@@ -501,13 +629,27 @@
         <li>Country outlines: Natural Earth 1:110m, 1:50m for the catalogue countries (world-atlas package).</li>
       </ul>
     </details>
+    <details data-show="coal" id="method-coal">
+      <summary>How the coal plant figures are made, and their sources</summary>
+      <p>Coal plants come from Global Energy Monitor's Global Coal Plant Tracker, July 2026 release. It covers coal-fired units of 30 MW or more: every operating and mothballed unit, units retired since 2000 and units proposed since 2010. Pure Earth grouped its <span data-draw="v" data-source="coalcountries" data-field="units_all" data-where="iso3=WLD" data-fmt="t">—</span> units into <span data-draw="v" data-source="coalcountries" data-field="plants_all" data-where="iso3=WLD" data-fmt="t">—</span> plants by GEM's location ID. A plant is drawn where most of its capacity sits; where its units are recorded far apart, its panel says so. Plants that are only shelved or cancelled are counted in the country tables but not drawn.</p>
+      <p>Statuses follow the tracker. Operating units have been commissioned or entered commercial operation. Under construction means physical construction has begun. Planned covers announced projects, pre-permit projects (moving forward by seeking permits, land, coal or finance) and permitted projects (all environmental permits secured, not yet built). Mothballed units are inactive but not retired; retired units are decommissioned or converted to another fuel.</p>
+      <p>Coal burned is estimated for operating units only. A unit's heat input is its capacity × capacity factor × heat rate, all as given in the tracker: the capacity factor is GEM's average for the country, from GEM's operating capacity and Ember's generation data, and the heat rate depends on the unit's technology, age and size, on a net heating value basis. This is the heat input behind GEM's own CO2 estimate for the unit. Tonnes of coal are heat input ÷ the coal's net heating value, using the IPCC's 2006 default for the unit's coal type: 26.7 TJ per thousand tonnes for anthracite, 25.8 for bituminous coal (the IPCC's "other bituminous coal"), 18.9 for sub-bituminous coal and 11.9 for lignite. Where the coal type is unknown, the sub-bituminous value is used, because the tracker gives those units sub-bituminous coal's CO2 factor. The range takes the limits of the IPCC's 95% interval for each heating value. Waste coal has no IPCC default heating value, so plants burning it have no tonnes estimate; their capacity is shown instead.</p>
+      <p>These are screening estimates, not measured consumption. GEM's note on its own estimates says they are meant for country and regional totals, not for analysis of particular plants: every plant in a country runs at that country's average capacity factor, so newer plants probably burn more than shown and older plants less. Coal burned for heat at combined heat and power plants is not counted, since the capacity factors come from electricity generation. Coal with a lower heating value than the IPCC default, such as India's high-ash coal, means more tonnes for the same heat input.</p>
+      <p>The Global Coal Plant Tracker is © Global Energy Monitor, licensed under CC BY 4.0. Pure Earth's changes: units grouped into plants, plant and country totals by status, and the coal burned estimate. The data are provided as they are, without warranty, and Global Energy Monitor has not reviewed or endorsed this map.</p>
+      <h3>Sources</h3>
+      <ul class="lm-src">
+        <li><a href="https://globalenergymonitor.org/projects/global-coal-plant-tracker/" target="_blank" rel="noopener">Global Energy Monitor, Global Coal Plant Tracker, July 2026 release</a>: units, capacity, status, coal type, location, capacity factor and heat rate; each plant panel links to the plant's page on GEM.wiki. Licence: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</li>
+        <li><a href="https://www.gem.wiki/Estimating_carbon_dioxide_emissions_from_coal_plants" target="_blank" rel="noopener">GEM.wiki, Estimating carbon dioxide emissions from coal plants</a>: how the tracker sets heat rates and capacity factors.</li>
+        <li><a href="https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_1_Ch1_Introduction.pdf" target="_blank" rel="noopener">IPCC 2006 Guidelines for National Greenhouse Gas Inventories, vol. 2, ch. 1, table 1.2</a>: default net calorific values of coals and their 95% intervals.</li>
+      </ul>
+    </details>
   </section>
 </div>
-<p class="site-foot">From Pure Earth. Smelters from Pure Earth's secondary lead smelter catalogue as of 17 Nov 2026; trade from UN Comtrade and UNCTAD's Global Battery Trade Monitor. Each figure's sources are in the panels and under "How the balance works, and its sources". "Predict plume" opens <a href="https://ulabplume.org/" target="_blank" rel="noopener">ULAB Plume</a>, Pure Earth's screening tool for lead dispersion from battery recycling plants.</p>
-<script src="config.js?v=9b39d8e381"></script>
+<p class="site-foot">From Pure Earth. Smelters from Pure Earth's secondary lead smelter catalogue as of 17 Nov 2026; trade from UN Comtrade and UNCTAD's Global Battery Trade Monitor. Each figure's sources are in the panels and under "How the balance works, and its sources". "Predict plume" opens <a href="https://ulabplume.org/" target="_blank" rel="noopener">ULAB Plume</a>, Pure Earth's screening tool for lead dispersion from battery recycling plants. Coal power plants: <a href="https://globalenergymonitor.org/projects/global-coal-plant-tracker/" target="_blank" rel="noopener">Global Energy Monitor, Global Coal Plant Tracker</a>, July 2026 release, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; units grouped into plants, and coal burned estimated, by Pure Earth.</p>
+<script src="config.js?v=d1076813f9"></script>
 <script src="vendor/d3.min.js?v=7.9.2"></script>
-<script src="dash.js?v=9b39d8e381"></script>
-<script src="calcs.js?v=9b39d8e381"></script>
-<script src="app.js?v=9b39d8e381"></script>
+<script src="dash.js?v=d1076813f9"></script>
+<script src="calcs.js?v=d1076813f9"></script>
+<script src="app.js?v=d1076813f9"></script>
 </body>
 </html>

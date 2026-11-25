@@ -1,7 +1,8 @@
 /* ---------- Shared helpers ---------- */
-// the page opens with the world map, no country chosen, and the map and list on confirmed and probable plants
-window.lmState = { layer: 'share' };
-window.lmSel = { iso: null, id: null, list: 'probable_plus', mapList: 'probable_plus', flowProd: 'spent', flowYear: 2024 };
+// the page opens on the smelters-and-coal tab with the world map, no country chosen, the smelter map and list on
+// confirmed and probable plants, and the coal map and list on operating plants
+window.lmState = { layer: 'share', view: 'both' };
+window.lmSel = { iso: null, id: null, coal: null, list: 'probable_plus', mapList: 'probable_plus', coalList: 'op', flowProd: 'spent', flowYear: 2024 };
 var LM_RANK = { A: 5, B: 4, C: 3, D: 2, P: 1, X: 0 };
 var LM_LIST = { confirmed: ['A', 'B'], probable_plus: ['A', 'B', 'C'], closed: ['X'], all: null };
 var LM_KMAX = 120;
@@ -16,6 +17,14 @@ var LM_PLUME_URL = (typeof window !== 'undefined' && window.LM_PLUME_URL) || 'ht
 var LM_PLUME_LEAD_MAX = 200000;  // ULAB Plume's lead produced box takes 10 to 200,000 t/yr
 var LM_CAPREF = 250000;  // lead capacity, t/yr, drawn at the largest icon size
 var LM_FLOWPROD = { spent: 'spent lead-acid batteries (HS 8549.11)', new: 'new lead-acid batteries (HS 8507.10, 8507.20)' };
+// coal plants (Global Energy Monitor's Global Coal Plant Tracker): status codes, the statuses each map filter
+// shows, and the capacity drawn at the reference circle size
+var LM_COAL_ORDER = ['op', 'con', 'prm', 'pre', 'ann', 'mth', 'ret', 'she', 'can'];
+var LM_COAL_STATUS = { op: 'Operating', con: 'Under construction', prm: 'Permitted', pre: 'Pre-permit', ann: 'Announced',
+  mth: 'Mothballed', ret: 'Retired', she: 'Shelved', can: 'Cancelled' };
+var LM_COAL_GROUP = { op: ['op'], pipe: ['con', 'prm', 'pre', 'ann'], closed: ['mth', 'ret'], all: ['op', 'con', 'prm', 'pre', 'ann', 'mth', 'ret'] };
+var LM_COAL_LISTED = { op: 'operating', pipe: 'under construction or planned', closed: 'mothballed or retired', all: 'on the map' };
+var LM_COAL_REF = 5000;  // MW drawn at a 12 px radius; circle area follows capacity, 2 px at least
 
 function lmFmt(v, fmt) {
   if (v === null || v === undefined || v === '') return null;
@@ -24,6 +33,10 @@ function lmFmt(v, fmt) {
   var s;
   if (fmt === 'kt') s = Math.abs(n) < 100 ? d3.format(',.1f')(n) : d3.format(',.0f')(n);
   else if (fmt === 't') s = d3.format(',.0f')(n);
+  else if (fmt === 'gw') s = d3.format(',.0f')(n / 1000);  // MW shown as GW
+  else if (fmt === 'mt') { var m = n / 1000; s = d3.format(m >= 100 ? ',.0f' : m >= 1 ? ',.1f' : ',.2f')(m); }  // kt shown as million t
+  else if (fmt === 'pct') s = d3.format('.0%')(n);
+  else if (fmt === 't3') s = d3.format(',.3r')(n);  // three significant figures
   else s = d3.format(',')(n);
   return s.replace('−', '-');
 }
@@ -122,6 +135,99 @@ function lmStill() {
   return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 
+/* ---------- Tabs: smelters and coal plants, smelters only, coal plants only ---------- */
+function lmView() { return window.lmState.view; }
+function lmShowLead() { return lmView() !== 'coal'; }
+function lmShowCoal() { return lmView() !== 'smelters'; }
+// data-show: lead (both tabs with smelters), coal (both tabs with coal plants), or one tab only
+function lmShowOK(k) {
+  var v = lmView();
+  if (k === 'lead') return v !== 'coal';
+  if (k === 'coal') return v !== 'smelters';
+  if (k === 'both') return v === 'both';
+  if (k === 'smelters-only') return v === 'smelters';
+  if (k === 'coal-only') return v === 'coal';
+  return true;
+}
+// elements shown by tab (data-show), by the lead layer (data-layerkey) and by the coal filter (data-coalkey)
+function lmSyncVis() {
+  var layer = window.lmState.layer, list = window.lmSel.coalList;
+  document.querySelectorAll('.lm [data-show], .lm [data-layerkey], .lm [data-coalkey]').forEach(function (el) {
+    var s = el.getAttribute('data-show'), l = el.getAttribute('data-layerkey'), c = el.getAttribute('data-coalkey');
+    el.hidden = (s !== null && !lmShowOK(s)) || (l !== null && l !== layer) || (c !== null && c.split(' ').indexOf(list) < 0);
+  });
+}
+
+/* ---------- Coal plants ---------- */
+var lmCoalIdx = null;
+function lmCoal(id) {
+  if (!id) return null;
+  var rows = lmRows('coal');
+  if (!rows) return null;
+  if (!lmCoalIdx || lmCoalIdx.rows !== rows) {
+    var m = new Map();
+    rows.forEach(function (r) { m.set(r.id, r); });
+    lmCoalIdx = { rows: rows, map: m };
+  }
+  return lmCoalIdx.map.get(id) || null;
+}
+
+function lmCoalCountry(iso) {
+  if (!iso) return null;
+  return (lmRows('coalcountries') || []).find(function (r) { return r.iso3 === iso; }) || null;
+}
+
+function lmCoalMW(p, codes) {
+  var mw = (p && p.mw) || {};
+  return d3.sum(codes, function (c) { return Number(mw[c]) || 0; });
+}
+
+// how the coal filter draws a plant: the capacity in the filter's statuses and its colour class, or null
+function lmCoalClass(p, list) {
+  var op = lmCoalMW(p, ['op']), pipe = lmCoalMW(p, LM_COAL_GROUP.pipe), closed = lmCoalMW(p, LM_COAL_GROUP.closed);
+  var con = lmCoalMW(p, ['con']), mth = lmCoalMW(p, ['mth']);
+  if (list === 'all') list = op > 0 ? 'op' : pipe > 0 ? 'pipe' : 'closed';
+  if (list === 'op') return op > 0 ? { mw: op, cls: 'op' } : null;
+  if (list === 'pipe') return pipe > 0 ? { mw: pipe, cls: con > 0 ? 'con' : 'plan' } : null;
+  if (list === 'closed') return closed > 0 ? { mw: closed, cls: mth > 0 ? 'mth' : 'ret' } : null;
+  return null;
+}
+
+function lmCoalR(mw) {
+  return Math.max(2, 12 * Math.sqrt(Math.max(0, mw) / LM_COAL_REF));
+}
+
+// a small coal circle for lists; colours by class (lm-k-op, -con, -plan, -mth, -ret) are in the styles
+function lmCoalDot(parent, cls, size) {
+  var s = size || 12;
+  var sv = d3.select(parent).append('svg').attr('width', s).attr('height', s).attr('aria-hidden', 'true').attr('class', 'lm-kdotsvg');
+  sv.append('circle').attr('cx', s / 2).attr('cy', s / 2).attr('r', s / 2 - 1).attr('class', 'lm-k lm-k-' + cls);
+}
+
+// tonnes a year from thousand tonnes, to three significant figures
+function lmCoalTonnes(kt) {
+  return lmEmpty(kt) ? null : lmFmt(Number(kt) * 1000, 't3');
+}
+
+// plants the coal filter puts on the map, with their capacity and colour class
+function lmCoalVisible() {
+  var rows = lmRows('coal') || [], list = window.lmSel.coalList, out = [];
+  rows.forEach(function (p) {
+    var c = lmCoalClass(p, list);
+    if (c) out.push({ p: p, mw: c.mw, cls: c.cls });
+  });
+  return out;
+}
+
+function lmCoalStatusLine(p) {
+  var parts = [];
+  LM_COAL_ORDER.forEach(function (c) {
+    var v = Number((p.mw || {})[c]) || 0;
+    if (v > 0) parts.push(LM_COAL_STATUS[c] + ' ' + lmFmt(v, 't') + ' MW');
+  });
+  return parts;
+}
+
 /* ---------- Selection: which country or smelter the panel shows ---------- */
 // the chosen country's latest lead balance, if it has one
 function lmSelBal() {
@@ -136,19 +242,35 @@ function lmSyncSelCase() {
   document.querySelectorAll('.lm [data-selcase]').forEach(function (el) { el.hidden = !b || b.status !== el.getAttribute('data-selcase'); });
 }
 
+// a country (iso), a smelter (id) or, with opts.coal, a coal plant; opts.zoom: 'country', 'smelter' or 'coal'
 function lmSelect(iso, id, opts) {
   var S = window.lmSel;
   S.iso = iso || null;
   S.id = id || null;
+  S.coal = (opts && opts.coal) || null;
   var r = lmSmelter(S.id);
   document.querySelectorAll('.lm [data-panel]').forEach(function (el) {
     var p = el.getAttribute('data-panel');
-    el.hidden = p === 'intro' ? !!S.iso : p === 'country' ? (!S.iso || !!S.id) : !S.id;
+    el.hidden = p === 'intro' ? !!(S.iso || S.id || S.coal) : p === 'country' ? (!S.iso || !!S.id || !!S.coal)
+      : p === 'coalplant' ? !S.coal : !S.id;
   });
   var c = lmCountry(S.iso);
+  // a country's lead sections show on the tabs with smelters; its coal section on the tabs with coal plants
+  var leadOK = !!S.iso && lmShowLead() && (!!c || !!LM_BUILT[S.iso]);
   document.querySelectorAll('.lm [data-for]').forEach(function (el) {
     var f = el.getAttribute('data-for');
-    el.hidden = f === 'other' ? !S.iso || !!LM_BUILT[S.iso] : f !== S.iso;
+    el.hidden = !leadOK || (f === 'other' ? !!LM_BUILT[S.iso] : f !== S.iso);
+  });
+  var kc = lmCoalCountry(S.iso);
+  var coalOK = !!S.iso && lmShowCoal();
+  document.querySelectorAll('.lm [data-coalblock]').forEach(function (el) { el.hidden = !coalOK; });
+  document.querySelectorAll('.lm [data-coalhead]').forEach(function (el) { el.hidden = leadOK; });
+  document.querySelectorAll('.lm [data-coaljump]').forEach(function (el) { el.hidden = !(leadOK && coalOK && kc && kc.plants_all > 0); });
+  document.querySelectorAll('.lm [data-kcase]').forEach(function (el) {
+    var k = el.getAttribute('data-kcase');
+    el.hidden = k === 'none' ? !!(kc && kc.plants_all > 0) : k === 'some' ? !(kc && kc.plants_all > 0)
+      : k === 'op' ? !(kc && kc.mw_op > 0) : k === 'noop' ? !(kc && kc.plants_all > 0 && !(kc.mw_op > 0))
+      : k === 'burn' ? !(kc && kc.coal_kt > 0) : k === 'map' ? !(kc && kc.plants_map > 0) : false;
   });
   document.querySelectorAll('.lm [data-has]').forEach(function (el) { el.hidden = !c || lmEmpty(c[el.getAttribute('data-has')]); });
   document.querySelectorAll('.lm [data-hasnot]').forEach(function (el) { el.hidden = !!c && !lmEmpty(c[el.getAttribute('data-hasnot')]); });
@@ -158,11 +280,70 @@ function lmSelect(iso, id, opts) {
     var f = el.getAttribute('data-fwrap');
     el.hidden = !r || (f === 'sources' ? lmLinks(r.sources).length === 0 : lmEmpty(r[f]));
   });
-  ['v', 'plist', 'bal', 'smf', 'cf', 'ct', 'cc', 'cb', 'cl', 'balio', 'map'].forEach(function (n) { dash.draw(n); });
+  ['v', 'plist', 'bal', 'smf', 'cf', 'ct', 'cc', 'cb', 'cl', 'balio', 'kf', 'kst', 'klist', 'kp', 'ku', 'map'].forEach(function (n) { dash.draw(n); });
   lmSyncFlow();
   var m = window.lmMap;
-  if (m && opts && opts.zoom === 'country' && S.iso) m.zoomTo(window.lmState.layer === 'trade' ? 'world' : S.iso);
+  if (m && opts && opts.zoom === 'country' && S.iso) m.zoomTo(lmFlowMode() ? 'world' : S.iso);
   if (m && opts && opts.zoom === 'smelter' && S.id) m.zoomToSmelter(S.id);
+  if (m && opts && opts.zoom === 'coal' && S.coal) m.zoomToCoal(S.coal);
+}
+
+function lmSelectCoal(id, opts) {
+  var p = lmCoal(id);
+  if (!p) return;
+  lmSelect(p.iso3, null, { coal: id, zoom: opts && opts.zoom });
+}
+
+// switch tabs, keeping what is chosen where the new tab can show it
+function lmSetView(view) {
+  if (['both', 'smelters', 'coal'].indexOf(view) < 0) return;
+  window.lmState.view = view;
+  document.querySelectorAll('.lm [role="tab"][data-view]').forEach(function (b) {
+    var on = b.getAttribute('data-view') === view;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    var pnl = on ? document.getElementById(b.getAttribute('aria-controls')) : null;
+    if (pnl) pnl.setAttribute('aria-labelledby', b.id);
+  });
+  lmSyncVis();
+  lmBuildCountrySel();
+  var S = window.lmSel, iso = S.iso, id = S.id, coal = S.coal;
+  if (coal && !lmShowCoal()) coal = null;
+  if (id && !lmShowLead()) id = null;
+  if (iso && !lmShowCoal() && !lmCountry(iso) && !LM_BUILT[iso]) { iso = null; id = null; coal = null; }
+  lmSelect(iso, id, coal ? { coal: coal } : null);
+  dash.draw('sw');
+}
+
+function lmSetCoalList(list) {
+  if (!LM_COAL_GROUP[list]) return;
+  window.lmSel.coalList = list;
+  document.querySelectorAll('.lm [data-coallist]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-coallist') === list)); });
+  lmSyncVis();
+  ['kf', 'klist', 'map', 'sw'].forEach(function (n) { dash.draw(n); });
+}
+
+// "Go to a country": the catalogue countries on the tabs with smelters, every country in the coal tracker on the
+// tabs with coal plants
+var LM_LEAD_OPTS = [];
+document.querySelectorAll('.lm [data-countrysel]').forEach(function (sel) {
+  if (!LM_LEAD_OPTS.length) LM_LEAD_OPTS = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value; }).map(function (o) { return [o.value, o.text]; });
+});
+function lmBuildCountrySel() {
+  var names = new Map();
+  if (lmShowLead()) LM_LEAD_OPTS.forEach(function (a) { names.set(a[0], a[1]); });
+  if (lmShowCoal()) (lmRows('coalcountries') || []).forEach(function (r) {
+    if (r.iso3 !== 'WLD' && r.plants_all > 0 && !names.has(r.iso3)) names.set(r.iso3, r.country);
+  });
+  var list = Array.from(names.entries()).sort(function (a, b) { return a[1].localeCompare(b[1]); });
+  document.querySelectorAll('.lm [data-countrysel]').forEach(function (sel) {
+    var first = sel.options[0] && !sel.options[0].value ? sel.options[0] : null;
+    var kids = [];
+    if (first) kids.push(first);
+    list.forEach(function (a) { var o = document.createElement('option'); o.value = a[0]; o.textContent = a[1]; kids.push(o); });
+    sel.replaceChildren.apply(sel, kids);
+    sel.value = window.lmSel.iso && names.has(window.lmSel.iso) ? window.lmSel.iso : '';
+  });
 }
 
 function lmSetList(list) {
@@ -182,6 +363,7 @@ function lmSetMapList(list) {
 
 /* ---------- Which sentences show: follows the sign of each balance ---------- */
 dash.onData(function () {
+  lmBuildCountrySel();
   var rows = lmRows('balance');
   if (!rows) return;
   document.querySelectorAll('.lm [data-case]').forEach(function (el) {
@@ -193,12 +375,31 @@ dash.onData(function () {
 });
 
 /* ---------- Controls ---------- */
+document.querySelectorAll('.lm [role="tab"][data-view]').forEach(function (btn) {
+  btn.addEventListener('click', function () { lmSetView(btn.getAttribute('data-view')); });
+  btn.addEventListener('keydown', function (ev) {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.lm [role="tab"][data-view]'));
+    var i = tabs.indexOf(btn), j = null;
+    if (ev.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (ev.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End') j = tabs.length - 1;
+    if (j === null) return;
+    ev.preventDefault();
+    tabs[j].focus();
+    lmSetView(tabs[j].getAttribute('data-view'));
+  });
+});
+document.querySelectorAll('.lm [data-coallist]').forEach(function (btn) {
+  btn.addEventListener('click', function () { lmSetCoalList(btn.getAttribute('data-coallist')); });
+});
+lmSyncVis();
 document.querySelectorAll('.lm [data-layer]').forEach(function (btn) {
   btn.addEventListener('click', function () {
     var layer = btn.getAttribute('data-layer');
     window.lmState.layer = layer;
     document.querySelectorAll('.lm [data-layer]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
-    document.querySelectorAll('.lm [data-layerkey]').forEach(function (el) { el.hidden = el.getAttribute('data-layerkey') !== layer; });
+    lmSyncVis();
     dash.draw('map');
     dash.draw('sw');
     lmSyncFlow();
@@ -622,9 +823,286 @@ dash.draw('cc', function (el) {
   el.appendChild(s);
 });
 
+/* ---------- Coal plants: the country section, the intro and one plant ---------- */
+function lmCoalCls(code) {
+  return code === 'op' || code === 'con' || code === 'mth' || code === 'ret' ? code : (code === 'prm' || code === 'pre' || code === 'ann') ? 'plan' : null;
+}
+
+// a figure for the chosen country's coal plants, marked to its row
+dash.draw('kf', function (el) {
+  var f = el.getAttribute('data-f'), iso = window.lmSel.iso;
+  var k = lmCoalCountry(iso);
+  el.replaceChildren();
+  if (f === 'country') {
+    var c = lmCountry(iso);
+    el.textContent = k ? k.country : c ? c.country : (iso || '—');
+    return;
+  }
+  if (!k) { el.textContent = '—'; return; }
+  var where = 'iso3=' + encodeURIComponent(k.iso3);
+  var mark = function (field, text) {
+    var s = document.createElement('span');
+    s.setAttribute('data-source', 'coalcountries'); s.setAttribute('data-field', field); s.setAttribute('data-where', where);
+    s.textContent = text;
+    el.appendChild(s);
+    return s;
+  };
+  if (f === 'jump') {
+    el.textContent = k.plants_op ? 'Coal power: ' + lmFmt(k.plants_op, 't') + ' operating plant' + (k.plants_op === 1 ? '' : 's') + ', ' + lmFmt(k.mw_op, 't') + ' MW.'
+      : 'Coal power: no operating plant; ' + lmFmt(k.plants_all, 't') + ' in the tracker.';
+    return;
+  }
+  if (f === 'list_n' || f === 'list_mw') {
+    var vis = lmCoalVisible().filter(function (o) { return o.p.iso3 === k.iso3; });
+    el.textContent = lmFmt(f === 'list_n' ? vis.length : d3.sum(vis, function (o) { return o.mw; }), 't');
+    return;
+  }
+  if (f === 'coal_note') {
+    var t = k.mw_op > 0 ? 'Estimated for operating units from the country\'s average capacity factor in the tracker, each unit\'s heat rate and the IPCC\'s default heating value for its type of coal; the range spans the IPCC\'s 95% interval for that heating value.' : '';
+    if (k.mw_unconv > 0) t += ' Leaves out ' + lmFmt(k.mw_unconv, 't') + ' MW burning waste coal, which has no default heating value.';
+    if (k.mw_chp > 0) t += ' Coal burned for heat at combined heat and power plants (' + lmFmt(k.mw_chp, 't') + ' MW) is not counted.';
+    el.textContent = t.trim() || '—';
+    return;
+  }
+  if (lmEmpty(k[f])) { el.textContent = '—'; return; }
+  mark(f, lmFmt(k[f], el.getAttribute('data-fmt')));
+});
+
+// the chosen country's coal capacity by status
+dash.draw('kst', function (tbody) {
+  var k = lmCoalCountry(window.lmSel.iso);
+  var body = d3.select(tbody);
+  body.selectAll('*').remove();
+  if (!k) return;
+  LM_COAL_ORDER.forEach(function (c) {
+    if (!(k['mw_' + c] > 0)) return;
+    var tr = body.append('tr');
+    var name = tr.append('th').attr('scope', 'row').append('span').attr('class', 'lm-fname');
+    if (lmCoalCls(c)) lmCoalDot(name.node(), lmCoalCls(c), 10);
+    name.append('span').text(LM_COAL_STATUS[c]);
+    tr.append('td').attr('class', 'num').append('span').attr('data-source', 'coalcountries').attr('data-field', 'plants_' + c)
+      .attr('data-where', 'iso3=' + encodeURIComponent(k.iso3)).text(lmFmt(k['plants_' + c], 't'));
+    tr.append('td').attr('class', 'num').append('span').attr('data-source', 'coalcountries').attr('data-field', 'mw_' + c)
+      .attr('data-where', 'iso3=' + encodeURIComponent(k.iso3)).text(lmFmt(k['mw_' + c], 't'));
+  });
+});
+
+// the chosen country's coal plants in the coal filter, largest first
+dash.draw('klist', function (tbody) {
+  var iso = window.lmSel.iso, list = window.lmSel.coalList;
+  var d = dash.data('coal');
+  var body = d3.select(tbody);
+  body.selectAll('tr.lm-msgrow').remove();
+  if (d.status !== 'ok' || !Array.isArray(d.data)) {
+    body.selectAll('tr').remove();
+    body.append('tr').attr('class', 'lm-msgrow').append('td').attr('colspan', 4).attr('class', 'lm-msg')
+      .text(d.status === 'error' ? 'Failed to load' : '—');
+    return;
+  }
+  var codes = LM_COAL_GROUP[list] || LM_COAL_GROUP.op;
+  var rows = iso ? lmCoalVisible().filter(function (o) { return o.p.iso3 === iso; })
+    .sort(function (a, b) { return (b.mw - a.mw) || (a.p.name < b.p.name ? -1 : 1); }) : [];
+  body.selectAll('tr').data(rows, function (o) { return o && o.p.id; }).join('tr')
+    .attr('data-key', function (o) { return o.p.id; })
+    .each(function (o) {
+      var tr = d3.select(this), p = o.p;
+      tr.selectAll('*').remove();
+      var go = function () { lmSelectCoal(p.id, { zoom: 'coal' }); };
+      tr.on('click', go);
+      var name = tr.append('td').append('span').attr('class', 'lm-fname');
+      lmCoalDot(name.node(), o.cls, 10);
+      name.append('button').attr('type', 'button').attr('class', 'lm-linkbtn').text(p.name)
+        .on('click', function (ev) { ev.stopPropagation(); go(); });
+      var sts = codes.filter(function (c) { return (Number((p.mw || {})[c]) || 0) > 0; }).map(function (c) { return LM_COAL_STATUS[c]; });
+      tr.append('td').text(sts.join(', '));
+      tr.append('td').attr('class', 'num').text(lmFmt(o.mw, 't'));
+      var cb = tr.append('td').attr('class', 'num');
+      if (!lmEmpty(p.coal_kt)) {
+        cb.append('span').attr('data-source', 'coal').attr('data-field', 'coal_kt').attr('data-where', 'id=' + encodeURIComponent(p.id)).text(lmCoalTonnes(p.coal_kt));
+      } else {
+        cb.append('span').attr('class', 'lm-na').text(p.mw && p.mw.op ? 'Not estimated' : '—');
+      }
+    });
+  if (!rows.length) {
+    body.append('tr').attr('class', 'lm-msgrow').append('td').attr('colspan', 4).attr('class', 'lm-msg')
+      .text('No coal plants ' + LM_COAL_LISTED[list] + ' in this country.');
+  }
+});
+
+// the largest operating fleets, for the intro
+dash.draw('kpicks', function (el) {
+  el.replaceChildren();
+  var n = Number(el.getAttribute('data-n')) || 10;
+  var rows = (lmRows('coalcountries') || []).filter(function (r) { return r.iso3 !== 'WLD' && r.mw_op > 0; })
+    .sort(function (a, b) { return b.mw_op - a.mw_op; }).slice(0, n);
+  rows.forEach(function (r) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'lm-pick'; b.setAttribute('data-coalpick', r.iso3);
+    var nm = document.createElement('span'); nm.className = 'lm-pick-name'; nm.textContent = r.country; b.appendChild(nm);
+    var fig = document.createElement('span'); fig.className = 'lm-pick-fig';
+    var gw = document.createElement('b');
+    gw.textContent = r.mw_op >= 10000 ? lmFmt(r.mw_op, 'gw') : d3.format(',.1f')(r.mw_op / 1000);
+    gw.setAttribute('data-source', 'coalcountries'); gw.setAttribute('data-field', 'mw_op'); gw.setAttribute('data-where', 'iso3=' + r.iso3);
+    fig.appendChild(gw); fig.appendChild(document.createTextNode(' GW · ' + lmFmt(r.plants_op, 't') + ' plant' + (r.plants_op === 1 ? '' : 's')));
+    b.appendChild(fig);
+    if (r.coal_kt > 0) {
+      var sub = document.createElement('span'); sub.className = 'lm-pick-sub';
+      sub.textContent = lmFmt(r.coal_kt, 'mt') + ' Mt of coal a year, est.';
+      b.appendChild(sub);
+    }
+    b.addEventListener('click', function () { lmSelect(r.iso3, null, { zoom: 'country' }); });
+    el.appendChild(b);
+  });
+});
+
+// one coal plant's details
+dash.draw('kp', function (el) {
+  var f = el.getAttribute('data-f');
+  var p = lmCoal(window.lmSel.coal);
+  el.replaceChildren();
+  if (!p) { el.textContent = '—'; return; }
+  var where = 'id=' + encodeURIComponent(p.id);
+  var mark = function (parent, field, text) {
+    var s = document.createElement('span');
+    s.setAttribute('data-source', 'coal'); s.setAttribute('data-field', field); s.setAttribute('data-where', where);
+    s.textContent = text;
+    parent.appendChild(s);
+    return s;
+  };
+  var add = function (parent, text, cls) {
+    var s = document.createElement('span');
+    if (cls) s.className = cls;
+    s.textContent = text;
+    parent.appendChild(s);
+    return s;
+  };
+  var mw = p.mw || {};
+  if (f === 'name') { mark(el, 'name', p.name); return; }
+  if (f === 'where') {
+    mark(el, 'id', p.id); add(el, ' · ');
+    if (p.place) { mark(el, 'place', p.place); add(el, ' · '); }
+    mark(el, 'country', p.country);
+    return;
+  }
+  if (f === 'status') {
+    var chip = add(el, '', 'lm-chip');
+    var cls = lmCoalClass(p, 'all');
+    if (cls) lmCoalDot(chip, cls.cls, 12);
+    mark(chip, 'status', LM_COAL_STATUS[p.status] || p.status);
+    add(chip, ' · ' + p.units_n + ' unit' + (p.units_n === 1 ? '' : 's') + ' in the tracker');
+    return;
+  }
+  if (f === 'mw_op') { if (mw.op) mark(el, 'mw', lmFmt(mw.op, 't')); else add(el, 'None', 'lm-na'); return; }
+  if (f === 'mw_pipe') {
+    var pipe = lmCoalMW(p, LM_COAL_GROUP.pipe);
+    if (pipe) mark(el, 'mw', lmFmt(pipe, 't')); else add(el, 'None', 'lm-na');
+    return;
+  }
+  if (f === 'units_op') { if (p.units_op) mark(el, 'units_op', lmFmt(p.units_op, 't')); else add(el, 'None', 'lm-na'); return; }
+  if (f === 'coal_kt') {
+    if (lmEmpty(p.coal_kt)) {
+      add(el, mw.op ? 'Not estimated' : 'Not operating', 'lm-na');
+      if (mw.op && p.coal_mw_unconv) add(el, 'waste coal has no default heating value', 'lm-subline');
+      return;
+    }
+    mark(el, 'coal_kt', lmCoalTonnes(p.coal_kt));
+    add(el, 'range ' + lmCoalTonnes(p.coal_kt_lo) + '–' + lmCoalTonnes(p.coal_kt_hi), 'lm-subline');
+    return;
+  }
+  if (f === 'estimate_note') {
+    if (!mw.op) { el.textContent = 'No unit is operating, so there is no estimate of coal burned.'; return; }
+    var kc = lmCoalCountry(p.iso3);
+    var t = 'Coal burned is estimated from each operating unit\'s capacity, ' + (kc ? kc.country : p.country) + '\'s average capacity factor in the tracker (' +
+      (lmEmpty(p.cf) ? 'not given' : lmFmt(p.cf, 'pct')) + '), the unit\'s heat rate, and the IPCC\'s default heating value for its type of coal' +
+      (p.ncv ? ' (' + String(p.ncv) + ' TJ per thousand tonnes)' : '') + '; the range spans the IPCC\'s 95% interval for that heating value.';
+    if (p.coal_mw_unconv) t += ' ' + lmFmt(p.coal_mw_unconv, 't') + ' MW burning waste coal is left out, as it has no default heating value.';
+    if (p.chp) t += ' Coal burned for heat, at a combined heat and power plant, is not counted.';
+    t += ' A screening estimate: the plant\'s real output and coal may differ.';
+    el.textContent = t;
+    return;
+  }
+  if (f === 'by_status') {
+    var n = {};
+    (p.units || []).forEach(function (u) { n[u[2]] = (n[u[2]] || 0) + 1; });
+    var ul = document.createElement('ul');
+    ul.className = 'lm-srcs';
+    LM_COAL_ORDER.forEach(function (c) {
+      if (!(Number(mw[c]) > 0)) return;
+      var li = document.createElement('li');
+      li.textContent = LM_COAL_STATUS[c] + ': ' + lmFmt(mw[c], 't') + ' MW, ' + (n[c] || 0) + ' unit' + (n[c] === 1 ? '' : 's');
+      ul.appendChild(li);
+    });
+    el.appendChild(ul);
+    return;
+  }
+  if (f === 'years') {
+    if (p.years) { mark(el, 'years', p.years); add(el, mw.op ? ' (operating units)' : ''); return; }
+    add(el, 'No operating unit', 'lm-na');
+    return;
+  }
+  if (f === 'source') {
+    if (!p.source && !p.source_notes) { add(el, 'Not reported', 'lm-na'); return; }
+    if (p.source) mark(el, 'source', p.source);
+    if (p.source_notes) { if (p.source) add(el, ': '); mark(el, 'source_notes', p.source_notes); }
+    return;
+  }
+  if (f === 'use') {
+    var bits = [];
+    if (p.captive) bits.push('Captive, for ' + p.captive);
+    if (p.chp) bits.push('Combined heat and power');
+    if (!bits.length) { add(el, 'Not listed as captive or as combined heat and power', 'lm-na'); return; }
+    mark(el, p.captive ? 'captive' : 'chp', bits.join('; '));
+    return;
+  }
+  if (f === 'coords') {
+    mark(el, 'lat', String(p.lat)); add(el, ', '); mark(el, 'lon', String(p.lon)); add(el, ' · ');
+    mark(el, 'accuracy', p.accuracy === 'exact' ? 'Exact' : 'Approximate');
+    if (p.spread_km) add(el, '. The tracker places some of its units up to ' + lmFmt(p.spread_km, 'kt') + ' km from this point; the map shows where most of the capacity is.');
+    return;
+  }
+  if (f === 'wiki') {
+    if (!/^https:\/\//.test(String(p.wiki || ''))) { add(el, 'No plant page', 'lm-na'); return; }
+    var a = document.createElement('a');
+    a.href = String(p.wiki); a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'The plant\'s page on GEM.wiki ↗';
+    a.setAttribute('data-source', 'coal'); a.setAttribute('data-field', 'wiki'); a.setAttribute('data-where', where);
+    el.appendChild(a);
+    return;
+  }
+  if (lmEmpty(p[f])) add(el, 'Not reported', 'lm-na');
+  else mark(el, f, String(p[f]));
+});
+
+// one coal plant's units
+dash.draw('ku', function (tbody) {
+  var p = lmCoal(window.lmSel.coal);
+  var body = d3.select(tbody);
+  body.selectAll('*').remove();
+  if (!p) return;
+  (p.units || []).forEach(function (u) {
+    var tr = body.append('tr');
+    tr.append('td').text(u[0] || '—');
+    tr.append('td').attr('class', 'num').text(lmFmt(u[1], 't'));
+    var st = tr.append('td');
+    var nm = st.append('span').attr('class', 'lm-fname');
+    if (lmCoalCls(u[2])) lmCoalDot(nm.node(), lmCoalCls(u[2]), 10);
+    nm.append('span').text(LM_COAL_STATUS[u[2]] || u[2]);
+    if (u[2] === 'ret' && u[4]) st.append('span').attr('class', 'lm-subline').text('retired ' + u[4]);
+    if (u[2] !== 'ret' && u[5]) st.append('span').attr('class', 'lm-subline').text('planned retirement ' + u[5]);
+    tr.append('td').attr('class', 'num').text(u[3] ? String(u[3]) : '—');
+    var ct = tr.append('td').text(u[7] || '—');
+    if (u[6] && u[6] !== 'unknown') ct.append('span').attr('class', 'lm-subline').text(u[6]);
+    var cb = tr.append('td').attr('class', 'num');
+    if (!lmEmpty(u[8])) cb.text(lmCoalTonnes(u[8]));
+    else cb.append('span').attr('class', 'lm-na').text(u[2] === 'op' ? 'Not estimated' : '—');
+  });
+});
+
 /* ---------- Trade partners of the chosen country ---------- */
+// flows are drawn for a catalogue country on the lead layer's "Lead in and out"
 function lmFlowMode() {
-  return window.lmState.layer === 'trade' && !!window.lmSel.iso;
+  var iso = window.lmSel.iso;
+  return window.lmState.layer === 'trade' && !!iso && lmShowLead() && (!!lmCountry(iso) || !!LM_BUILT[iso]);
 }
 
 function lmFlowRows(dir) {
@@ -784,7 +1262,7 @@ function lmOnMap(r) {
 
 // one site per distinct point; plants that share a point are drawn side by side
 function lmBuildSites(st) {
-  var all = lmRows('smelters') || [];
+  var all = lmShowLead() ? (lmRows('smelters') || []) : [];
   var selId = window.lmSel.id;
   var vis = all.filter(function (r) { return lmHasXY(r) && (lmOnMap(r) || r.id === selId); });
   st.sites = d3.groups(vis, function (r) { return Number(r.lat).toFixed(4) + ',' + Number(r.lon).toFixed(4); }).map(function (e) {
@@ -898,9 +1376,60 @@ function lmDrawSmelters(st, force) {
 
 function lmRescale(st) {
   var k = st.k || 1, iso = window.lmSel.iso;
-  st.gc.selectAll('path').style('stroke-width', function (f) { return (f.properties.iso3 === iso ? 1.8 : f.properties.catalogue ? 0.9 : 0.4) / k; });
+  var emph = st.emph || function (f) { return f.properties.catalogue; };
+  st.gc.selectAll('path').style('stroke-width', function (f) { return (iso && f.properties.iso3 === iso ? 1.8 : emph(f) ? 0.9 : 0.4) / k; });
   st.gt.selectAll('g.lm-glyph').attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ') scale(' + (1 / k) + ')'; });
   if (st.gf) st.gf.selectAll('g.lm-fpt').attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ') scale(' + (1 / k) + ')'; });
+  // coal circles keep their screen size
+  if (st.gk) st.gk.selectAll('circle').attr('r', function (o) { return o.r / k; });
+  if (st.gkr) st.gkr.selectAll('circle').attr('r', function (o) { return (o.r + 4) / k; });
+}
+
+function lmTipCoal(n, o) {
+  var p = o.p;
+  lmTipLine(n, p.name, 'lm-tip-h');
+  lmCoalStatusLine(p).forEach(function (t, i) { lmTipLine(n, t, i === 0 ? 'lm-tip-v' : 'lm-tip-s'); });
+  if (!lmEmpty(p.coal_kt)) lmTipLine(n, 'Coal burned, est. ' + lmCoalTonnes(p.coal_kt) + ' t/yr', 'lm-tip-s');
+  lmTipLine(n, (p.place ? p.place + ', ' : '') + p.country, 'lm-tip-s');
+  lmTipLine(n, 'Click for details', 'lm-tip-hint');
+}
+
+// coal plants as circles, area by the capacity the coal filter shows; the largest drawn first so small ones stay on top
+function lmDrawCoal(st, proj) {
+  var vis = lmShowCoal() ? lmCoalVisible() : [];
+  vis.forEach(function (o) {
+    var q = proj([Number(o.p.lon), Number(o.p.lat)]);
+    o.x = q[0]; o.y = q[1]; o.r = lmCoalR(o.mw);
+  });
+  vis.sort(function (a, b) { return (b.r - a.r) || (a.p.id < b.p.id ? -1 : 1); });
+  var k = st.k || 1;
+  st.gk.selectAll('circle').data(vis, function (o) { return o && o.p.id; }).join('circle')
+    .attr('class', function (o) { return 'lm-k lm-k-' + o.cls; })
+    .attr('vector-effect', 'non-scaling-stroke')
+    .attr('cx', function (o) { return o.x; }).attr('cy', function (o) { return o.y; })
+    .attr('r', function (o) { return o.r / k; })
+    .order();
+  var id = window.lmSel.coal, sel = null;
+  if (id && lmShowCoal()) {
+    sel = vis.find(function (o) { return o.p.id === id; }) || null;
+    var p = sel ? null : lmCoal(id);
+    if (p) { var q = proj([Number(p.lon), Number(p.lat)]); sel = { p: p, x: q[0], y: q[1], r: 3 }; }
+  }
+  st.gkr.selectAll('circle').data(sel ? [sel] : []).join('circle')
+    .attr('vector-effect', 'non-scaling-stroke')
+    .attr('cx', function (o) { return o.x; }).attr('cy', function (o) { return o.y; })
+    .attr('r', function (o) { return (o.r + 4) / k; })
+    .style('fill', 'none').style('stroke', 'var(--color-fg)').style('stroke-width', 2).style('pointer-events', 'none');
+}
+
+// centre on one coal plant, closer than its country's view
+function lmZoomCoal(st, id) {
+  var p = lmCoal(id);
+  if (!p || !st.proj) return;
+  var q = st.proj([Number(p.lon), Number(p.lat)]);
+  var v = lmCountryView(st, p.iso3);
+  var k = Math.min(LM_KMAX, Math.max(10, (v ? v.k : 1) * 3, st.k || 1));
+  lmApplyZoom(st, d3.zoomIdentity.translate(st.w / 2 - k * q[0], st.h / 2 - k * q[1]).scale(k));
 }
 
 // lines from each partner to the chosen country (imports) and from it to each partner (exports)
@@ -965,6 +1494,7 @@ function lmDrawFlows(st, proj, feats) {
     if (o.label) g.append('text').attr('class', 'lm-flabel').attr('x', 7).attr('y', 4).text(o.label);
   });
   st.gs.style('opacity', flows.length ? 0.45 : null);
+  if (st.gk) st.gk.style('opacity', flows.length ? 0.3 : null);
   st.gt.style('display', lmFlowMode() ? 'none' : null);
 }
 
@@ -973,14 +1503,21 @@ function lmApplyZoom(st, t, instant) {
   else st.svg.transition().duration(650).call(st.zoom.transform, t);
 }
 
+// the country's plants on the map's tab: smelters, coal plants or both
+function lmCountryPoints(st, iso) {
+  var pts = [];
+  if (lmShowLead()) (lmRows('smelters') || []).forEach(function (r) { if (r.iso3 === iso && lmHasXY(r)) pts.push(st.proj([Number(r.lon), Number(r.lat)])); });
+  if (lmShowCoal()) (lmRows('coal') || []).forEach(function (p) { if (p.iso3 === iso) pts.push(st.proj([Number(p.lon), Number(p.lat)])); });
+  return pts.filter(Boolean);
+}
+
 function lmCountryView(st, iso) {
+  if (!st.path) return null;
   var f = (st.features || []).find(function (x) { return x.properties.iso3 === iso; });
-  if (!f || !st.path) return null;
-  var b = st.path.bounds(f);
-  if ((b[1][0] - b[0][0]) / st.w > 0.4 && st.proj) {
-    // a country as wide as Russia is framed on its catalogued plants instead
-    var pts = (lmRows('smelters') || []).filter(function (r) { return r.iso3 === iso && lmHasXY(r); })
-      .map(function (r) { return st.proj([Number(r.lon), Number(r.lat)]); });
+  var b = f ? st.path.bounds(f) : null;
+  if ((!b || (b[1][0] - b[0][0]) / st.w > 0.4) && st.proj) {
+    // a country as wide as Russia, or one too small for the outlines, is framed on its plants instead
+    var pts = lmCountryPoints(st, iso);
     if (pts.length) {
       var x0 = d3.min(pts, function (p) { return p[0]; }), x1 = d3.max(pts, function (p) { return p[0]; });
       var y0 = d3.min(pts, function (p) { return p[1]; }), y1 = d3.max(pts, function (p) { return p[1]; });
@@ -1036,9 +1573,23 @@ dash.draw('map', {
     pat.append('rect').attr('width', 6).attr('height', 6).style('fill', dash.colors[1]).style('fill-opacity', 0.22);
     pat.append('line').attr('x1', 1).attr('y1', 0).attr('x2', 1).attr('y2', 6).style('stroke', dash.colors[1]).style('stroke-width', 2);
     var g = svg.append('g');
-    var st = { el: el, svg: svg, g: g, gc: g.append('g'), gt: g.append('g'), gs: g.append('g'), ga: g.append('g'), gf: g.append('g'), k: 1, w: 0, h: 0, sites: [] };
+    // layers, bottom to top: countries, lead in and out, coal plants, the chosen coal plant, smelters, trade flows
+    var st = { el: el, svg: svg, g: g, gc: g.append('g'), gt: g.append('g'), gk: g.append('g').attr('class', 'lm-coal'), gkr: g.append('g').attr('class', 'lm-coalsel'),
+      gs: g.append('g'), ga: g.append('g'), gf: g.append('g'), k: 1, w: 0, h: 0, sites: [] };
     st.msg = d3.select(el).append('div').attr('class', 'lm-msg').style('display', 'none');
     st.tip = d3.select(el).append('div').attr('class', 'lm-tip').style('display', 'none');
+    // one set of handlers for all the coal circles
+    var hideTip = function () { st.tip.style('display', 'none'); };
+    st.gk.on('pointermove', function (ev) {
+      var o = d3.select(ev.target).datum();
+      if (!o || !o.p) return;
+      lmTipShow(st.el, st.tip, ev, function (n) { lmTipCoal(n, o); }, st.h);
+    }).on('pointerleave', hideTip).on('click', function (ev) {
+      var o = d3.select(ev.target).datum();
+      if (!o || !o.p) return;
+      hideTip();
+      lmSelectCoal(o.p.id);
+    });
     st.zoom = d3.zoom().scaleExtent([1, LM_KMAX]).clickDistance(4)
       .extent(function () { return [[0, 0], [st.w || 1, st.h || 1]]; })
       .filter(function (ev) { return (ev.type !== 'wheel' || ev.ctrlKey || ev.metaKey) && !ev.button; })
@@ -1052,6 +1603,7 @@ dash.draw('map', {
     window.lmMap = {
       zoomTo: function (iso) { lmZoomState(st, iso); },
       zoomToSmelter: function (id) { lmZoomSmelter(st, id); },
+      zoomToCoal: function (id) { lmZoomCoal(st, id); },
       zoomBy: function (f) {
         if (lmStill()) st.svg.call(st.zoom.scaleBy, f);
         else st.svg.transition().duration(300).call(st.zoom.scaleBy, f);
@@ -1081,62 +1633,76 @@ dash.draw('map', {
     var proj = d3.geoNaturalEarth1().fitExtent([[6, 6], [w - 6, h - 6]], { type: 'FeatureCollection', features: feats });
     var path = d3.geoPath(proj);
     st.path = path; st.features = feats; st.proj = proj;
-    var bal = {}, lt = {};
-    (lmRows('balance') || []).forEach(function (r) { if (r.latest) bal[r.iso3] = r; });
-    (lmRows('leadtrade') || []).forEach(function (r) { if (r.latest) lt[r.iso3] = r; });
+    var bal = {}, lt = {}, kc = {};
+    var lead = lmShowLead(), coal = lmShowCoal();
+    if (lead) {
+      (lmRows('balance') || []).forEach(function (r) { if (r.latest) bal[r.iso3] = r; });
+      (lmRows('leadtrade') || []).forEach(function (r) { if (r.latest) lt[r.iso3] = r; });
+    }
+    if (coal) (lmRows('coalcountries') || []).forEach(function (r) { if (r.iso3 !== 'WLD' && r.plants_all > 0) kc[r.iso3] = r; });
     var layer = window.lmState.layer, selIso = window.lmSel.iso;
-    st.svg.attr('aria-label', (layer === 'share'
+    var isCat = function (f) { return lead && !!f.properties.catalogue; };
+    var isCoal = function (f) { return coal && !!kc[f.properties.iso3]; };
+    var clickable = function (f) { return isCat(f) || isCoal(f); };
+    st.emph = function (f) { return isCat(f) || (!lead && isCoal(f)); };
+    var coalLabel = ' Circles are coal power plants (' + LM_COAL_LISTED[window.lmSel.coalList] + '), sized by capacity; the panel lists them by country.';
+    st.svg.attr('aria-label', !lead ? 'World map of coal power plants: countries with plants in the tracker in grey.' + coalLabel
+      : (layer === 'share'
       ? 'World map: catalogue countries in grey; countries with a lead balance shaded by the share of lead left unaccounted, or hatched where more lead goes out than recorded supply holds.'
       : lmFlowMode() ? 'World map: lines show where the chosen country\'s ' + LM_FLOWPROD[window.lmSel.flowProd] + ' came from and went to in ' + window.lmSel.flowYear + '; the partner tables below the map list the figures.'
       : 'World map: half-circles show lead coming into and going out of each catalogue country in its latest reported year.') +
-      ' Factory icons are catalogued smelters, sized by lead capacity.');
+      ' Factory icons are catalogued smelters, sized by lead capacity.' + (coal ? coalLabel : ''));
 
     var fill = function (f) {
       var r = bal[f.properties.iso3];
       if (r && layer === 'share') return r.status === 'gap' ? 'url(#lm-hatch-map)' : dash.colors[0];
-      if (r || f.properties.catalogue) return 'var(--cds-chart-muted)';
+      if (r || isCat(f)) return 'var(--cds-chart-muted)';
+      if (!lead && isCoal(f)) return 'var(--cds-chart-muted)';
       return 'var(--color-bg)';
     };
     var opacity = function (f) {
       var r = bal[f.properties.iso3];
       if (r && layer === 'share') return r.status === 'gap' ? 1 : 0.2 + 0.8 * Math.min(1, r.share_pct / 50);
       if (r) return 0.55;
-      if (f.properties.catalogue) return 0.35;
+      if (isCat(f)) return 0.35;
+      if (!lead && isCoal(f)) return 0.3;
       return 1;
     };
     var tipCountry = function (ev, f) {
       lmTipShow(el, st.tip, ev, function (n) {
-        var iso = f.properties.iso3, r = bal[iso], t = lt[iso];
+        var iso = f.properties.iso3, r = bal[iso], t = lt[iso], k = kc[iso];
         lmTipLine(n, f.properties.name, 'lm-tip-h');
         if (r) {
           if (r.status === 'gap') lmTipLine(n, 'None unaccounted in ' + r.period + ': ' + (LM_BUILT[iso] ? 'smelters need about ' + r.excess_pct + '% more lead than recorded supply.' : 'lead going out is ' + r.over_phrase + ' the lead recorded coming in.'), 'lm-tip-s');
           else lmTipLine(n, 'Unaccounted: ' + r.share_pct + '% of lead available for recycling (' + r.share_low_pct + '–' + r.share_high_pct + '%), ' + r.period + '.', 'lm-tip-s');
-        } else if (f.properties.catalogue) {
+        } else if (isCat(f)) {
           lmTipLine(n, 'In the catalogue; no lead balance yet.', 'lm-tip-s');
         }
         if (t) lmTipLine(n, 'Lead in ' + lmFmt(t.lead_in_kt, 'kt') + ' kt, out ' + lmFmt(t.lead_out_kt, 'kt') + ' kt (' + t.year + (t.missing ? '; ' + t.missing + ' of 8 figures not reported' : '') + ').', 'lm-tip-s');
-        if (f.properties.catalogue) lmTipLine(n, layer === 'trade' ? 'Click to draw its battery trade partners' : 'Click for its figures and smelters', 'lm-tip-hint');
+        if (k) lmTipLine(n, k.plants_op ? 'Coal power: ' + lmFmt(k.plants_op, 't') + ' operating plant' + (k.plants_op === 1 ? '' : 's') + ', ' + lmFmt(k.mw_op, 't') + ' MW.' : 'Coal power: no operating plant; ' + lmFmt(k.plants_all, 't') + ' in the tracker.', 'lm-tip-s');
+        if (isCat(f)) lmTipLine(n, layer === 'trade' ? 'Click to draw its battery trade partners' : 'Click for its figures and smelters' + (k ? ' and coal plants' : ''), 'lm-tip-hint');
+        else if (isCoal(f)) lmTipLine(n, 'Click for its coal plants', 'lm-tip-hint');
       }, st.h);
     };
     st.gc.selectAll('path').data(feats, function (f) { return f && f.id; }).join('path')
       .attr('d', path)
       .style('fill', fill)
       .style('fill-opacity', opacity)
-      .style('stroke', function (f) { return f.properties.iso3 === selIso ? 'var(--color-fg)' : f.properties.catalogue ? 'var(--color-fg-muted)' : 'var(--cds-chart-axis)'; })
+      .style('stroke', function (f) { return selIso && f.properties.iso3 === selIso ? 'var(--color-fg)' : st.emph(f) ? 'var(--color-fg-muted)' : 'var(--cds-chart-axis)'; })
       .style('stroke-linejoin', 'round')
-      .style('cursor', function (f) { return f.properties.catalogue ? 'pointer' : null; })
+      .style('cursor', function (f) { return clickable(f) ? 'pointer' : null; })
       .on('pointermove', tipCountry)
       .on('pointerleave', function () { st.tip.style('display', 'none'); })
       .on('click', function (ev, f) {
-        if (!f.properties.catalogue) return;
+        if (!clickable(f)) return;
         st.tip.style('display', 'none');
         lmSelect(f.properties.iso3, null, { zoom: 'country' });
       });
-    st.gc.selectAll('path').filter(function (f) { return f.properties.iso3 === selIso; }).raise();
+    st.gc.selectAll('path').filter(function (f) { return !!selIso && f.properties.iso3 === selIso; }).raise();
 
     // lead in and out (half-circles, area by tonnes of lead)
     var glyphs = [];
-    if (layer === 'trade') {
+    if (layer === 'trade' && lead) {
       var vmax = d3.max(Object.keys(lt), function (iso) { return Math.max(lt[iso].lead_in, lt[iso].lead_out); }) || 1;
       var rmax = Math.max(16, Math.min(30, w / 28));
       Object.keys(lt).forEach(function (iso) {
@@ -1172,6 +1738,9 @@ dash.draw('map', {
     // trade flows of the chosen country
     lmDrawFlows(st, proj, feats);
 
+    // coal power plants as circles
+    lmDrawCoal(st, proj);
+
     // smelters as factory icons
     lmBuildSites(st);
     lmRescale(st);
@@ -1192,6 +1761,18 @@ dash.draw('sw', function (el) {
     lmFactory(sv0.append('g').attr('transform', 'translate(' + box / 2 + ',' + box / 2 + ')'), s, lmStyle('A'));
     return;
   }
+  if (/^coal-/.test(kind)) {
+    var svk = d3.select(el).append('svg').attr('width', 16).attr('height', 16).attr('aria-hidden', 'true');
+    svk.append('circle').attr('cx', 8).attr('cy', 8).attr('r', 6).attr('class', 'lm-k lm-k-' + kind.slice(5));
+    return;
+  }
+  if (kind === 'mw500' || kind === 'mw2000' || kind === 'mw5000') {
+    var rr = lmCoalR({ mw500: 500, mw2000: 2000, mw5000: 5000 }[kind]);
+    var bx = Math.ceil(2 * rr) + 3;
+    var svm = d3.select(el).append('svg').attr('width', bx).attr('height', bx).attr('aria-hidden', 'true');
+    svm.append('circle').attr('cx', bx / 2).attr('cy', bx / 2).attr('r', rr).attr('class', 'lm-k lm-k-op');
+    return;
+  }
   var sv = d3.select(el).append('svg').attr('width', 22).attr('height', 16).attr('aria-hidden', 'true');
   if (kind === 'share') {
     [0.2, 0.52, 0.84, 1].forEach(function (o, i) {
@@ -1210,9 +1791,9 @@ dash.draw('sw', function (el) {
     sv.append('path').attr('d', 'M1,12 Q11,0 21,12').style('fill', 'none')
       .style('stroke', kind === 'flowin' ? dash.colors[0] : kind === 'flowout' ? dash.colors[1] : 'var(--color-fg-muted)')
       .style('stroke-width', 2.5).style('stroke-dasharray', kind === 'flowdash' ? '4 3' : null);
-  } else if (kind === 'cat') {
+  } else if (kind === 'cat' || kind === 'kcountry') {
     sv.append('rect').attr('x', 1).attr('y', 2).attr('width', 20).attr('height', 12)
-      .style('fill', 'var(--cds-chart-muted)').style('fill-opacity', 0.35).style('stroke', 'var(--color-fg-muted)');
+      .style('fill', 'var(--cds-chart-muted)').style('fill-opacity', kind === 'cat' ? 0.35 : 0.3).style('stroke', 'var(--color-fg-muted)');
   } else {
     lmFactory(sv.append('g').attr('transform', 'translate(11,8)'), 15, lmStyle(kind));
   }

@@ -2,8 +2,8 @@
 // declared calculations once the data are in, and redraws every registered drawing.
 (function () {
   'use strict';
-  var NAMES = ['trade', 'inputs', 'smelters', 'countries', 'flows', 'world'];
-  var VERSION = '9b39d8e381';
+  var NAMES = ['trade', 'inputs', 'smelters', 'countries', 'flows', 'world', 'coal', 'coalcountries'];
+  var VERSION = 'd1076813f9';
   var DATA = {}, calcs = {}, draws = {}, made = new Map(), od = [], memo = {}, state = 'loading';
   var dash = {
     colors: ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'],

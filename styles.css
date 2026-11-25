@@ -131,3 +131,25 @@ a { color: var(--c0); }
 .lm-plume-btn { display: inline-block; padding: 7px 14px; border-radius: var(--cds-radius); background: var(--c0); color: #fff; text-decoration: none; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); }
 .lm-plume-btn:hover, .lm-plume-btn:focus-visible { filter: brightness(1.1); text-decoration: underline; }
 .lm-plume-off { background: var(--cds-chart-muted); color: var(--color-fg-muted); cursor: not-allowed; }
+.lm-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--color-border-line); margin-bottom: calc(var(--cds-gap-sm) - var(--cds-gap-lg)); }
+.lm-tabs [role="tab"] { font: inherit; font-size: var(--cds-font-size-body); color: var(--cds-text-secondary); background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: var(--cds-radius) var(--cds-radius) 0 0; padding: 8px 16px; margin-bottom: -1px; cursor: pointer; }
+.lm-tabs [role="tab"]:hover { color: var(--color-fg); }
+.lm-tabs [role="tab"][aria-selected="true"] { color: var(--color-fg); background: var(--color-panel); border-color: var(--color-border-line); font-weight: var(--cds-font-weight-medium); }
+.lm-tabs [role="tab"]:focus-visible { outline: 2px solid var(--c0); outline-offset: -3px; }
+@container (max-width: 520px) { .lm-tabs [role="tab"] { padding: 6px 10px; font-size: var(--cds-font-size-caption); } }
+.lm-lh { font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+.lm-credit { margin: 0 0 var(--cds-gap-sm); }
+.lm-credit a { color: inherit; }
+.lm-picks2 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); }
+.lm-coaljump { margin: 0 0 var(--cds-gap-sm); }
+.lm-coaljump a { color: inherit; }
+.lm-map .lm-coal circle { cursor: pointer; }
+.lm-k-op { fill: #3b3a36; fill-opacity: .6; stroke: #fff; stroke-width: .6px; }
+.lm-k-con { fill: var(--c3, #8b5d7d); fill-opacity: .8; stroke: #fff; stroke-width: .6px; }
+.lm-k-plan { fill: var(--c3, #8b5d7d); fill-opacity: .12; stroke: var(--c3, #8b5d7d); stroke-width: 1.5px; }
+.lm-k-mth { fill: #9a968d; fill-opacity: .75; stroke: #fff; stroke-width: .6px; }
+.lm-k-ret { fill: #9a968d; fill-opacity: .12; stroke: #7d796f; stroke-width: 1.3px; stroke-dasharray: 2 1.5; }
+.lm-sw .lm-k-op, .lm-kdotsvg .lm-k-op { fill-opacity: .75; }
+.lm-kdotsvg { flex: none; margin-top: 2px; }
+.lm-kdotsvg circle { stroke-width: 1px; }
+.lm-kdot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 3px; box-sizing: border-box; }
