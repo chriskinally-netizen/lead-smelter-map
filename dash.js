@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var NAMES = ['trade', 'inputs', 'smelters', 'countries', 'flows', 'world', 'coal', 'coalcountries'];
-  var VERSION = 'd1076813f9';
+  var VERSION = '43ac7bf1bb';
   var DATA = {}, calcs = {}, draws = {}, made = new Map(), od = [], memo = {}, state = 'loading';
   var dash = {
     colors: ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)'],
